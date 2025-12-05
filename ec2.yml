@@ -1,0 +1,94 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: EC2 instances for Bastion, Control Node, and WireGuard Nodes
+
+Parameters:
+  KeyName:
+    Type: String
+  UbuntuAmi:
+    Type: String
+  BastionInstanceType:
+    Type: String
+  ControlInstanceType:
+    Type: String
+  VPNInstanceType:
+    Type: String
+
+  PublicSubnet1:
+    Type: String
+  PublicSubnet2:
+    Type: String
+  PublicSubnet3:
+    Type: String
+  PrivateControlSubnet:
+    Type: String
+
+  BastionSG:
+    Type: String
+  ControlSG:
+    Type: String
+  VPNSG:
+    Type: String
+
+Resources:
+
+  Bastion:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref UbuntuAmi
+      InstanceType: !Ref BastionInstanceType
+      KeyName: !Ref KeyName
+      SubnetId: !Ref PublicSubnet1
+      SecurityGroupIds:
+        - !Ref BastionSG
+
+  ControlNode:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref UbuntuAmi
+      InstanceType: !Ref ControlInstanceType
+      KeyName: !Ref KeyName
+      SubnetId: !Ref PrivateControlSubnet
+      SecurityGroupIds:
+        - !Ref ControlSG
+
+  VPNNode1:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref UbuntuAmi
+      InstanceType: !Ref VPNInstanceType
+      KeyName: !Ref KeyName
+      SubnetId: !Ref PublicSubnet1
+      SecurityGroupIds:
+        - !Ref VPNSG
+
+  VPNNode2:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref UbuntuAmi
+      InstanceType: !Ref VPNInstanceType
+      KeyName: !Ref KeyName
+      SubnetId: !Ref PublicSubnet2
+      SecurityGroupIds:
+        - !Ref VPNSG
+
+  VPNNode3:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref UbuntuAmi
+      InstanceType: !Ref VPNInstanceType
+      KeyName: !Ref KeyName
+      SubnetId: !Ref PublicSubnet3
+      SecurityGroupIds:
+        - !Ref VPNSG
+
+Outputs:
+  BastionPublicIP:
+    Value: !GetAtt Bastion.PublicIp
+  ControlPrivateIP:
+    Value: !GetAtt ControlNode.PrivateIp
+  VPNNode1PublicIP:
+    Value: !GetAtt VPNNode1.PublicIp
+  VPNNode2PublicIP:
+    Value: !GetAtt VPNNode2.PublicIp
+  VPNNode3PublicIP:
+    Value: !GetAtt VPNNode3.PublicIp

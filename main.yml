@@ -1,0 +1,56 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Root orchestration template for WireGuard VPN infrastructure
+
+Parameters:
+  KeyName:
+    Type: String
+  AdminCIDR:
+    Type: String
+  UbuntuAmi:
+    Type: String
+  BastionInstanceType:
+    Type: String
+    Default: t3.micro
+  ControlInstanceType:
+    Type: String
+    Default: t3.small
+  VPNInstanceType:
+    Type: String
+    Default: t3.medium
+
+Resources:
+
+  VPCStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: vpc.yml
+
+  SecurityStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: security.yml
+      Parameters:
+        VPCId: !GetAtt VPCStack.Outputs.VPCId
+        AdminCIDR: !Ref AdminCIDR
+
+  EC2Stack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: ec2.yml
+      Parameters:
+        KeyName: !Ref KeyName
+        UbuntuAmi: !Ref UbuntuAmi
+        BastionInstanceType: !Ref BastionInstanceType
+        ControlInstanceType: !Ref ControlInstanceType
+        VPNInstanceType: !Ref VPNInstanceType
+        PublicSubnet1: !GetAtt VPCStack.Outputs.PublicSubnet1
+        PublicSubnet2: !GetAtt VPCStack.Outputs.PublicSubnet2
+        PublicSubnet3: !GetAtt VPCStack.Outputs.PublicSubnet3
+        PrivateControlSubnet: !GetAtt VPCStack.Outputs.PrivateControlSubnet
+        BastionSG: !GetAtt SecurityStack.Outputs.BastionSG
+        ControlSG: !GetAtt SecurityStack.Outputs.ControlSG
+        VPNSG: !GetAtt SecurityStack.Outputs.VPNSG
+
+Outputs:
+  IncludeOutputs:
+    Value: "See nested stack outputs"
