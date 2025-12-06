@@ -1,0 +1,112 @@
+---
+- name: Setup PBR for 105 users across 3 nodes
+  hosts: vpn_nodes
+  become: yes
+  vars:
+    total_users: 105
+    user_ip_base: "10.8.1"
+
+  tasks:
+    - name: Calculate node-specific user ranges
+      set_fact:
+        users_per_node: 35
+        node_ranges:
+          vpn-01:
+            start: 1
+            end: 35
+          vpn-02:
+            start: 36
+            end: 70
+          vpn-03:
+            start: 71
+            end: 105
+
+    - name: Create user EIP mapping for this node
+      set_fact:
+        user_eip_mapping: |
+          {% set user_list = [] %}
+          {% set node_range = node_ranges[inventory_hostname] %}
+          {% for i in range(node_range.start, node_range.end + 1) %}
+          {% set user_ip = user_ip_base ~ '.' ~ i %}
+          {% set table_num = 100 + i %}
+          {{ user_list.append({
+            'user_ip': user_ip,
+            'eip': eip,
+            'table_number': table_num | string,
+            'table_name': 'user' ~ table_num | string,
+            'interface': interface
+          }) }}
+          {% endfor %}
+          {{ user_list }}
+      vars:
+        eip: "{{ hostvars[inventory_hostname]['eip'] }}"
+        interface: "{{ hostvars[inventory_hostname]['interface'] }}"
+
+    - name: Display user allocation for this node
+      debug:
+        msg: |
+          {{ inventory_hostname }} (EIP: {{ eip }}) manages users:
+          {{ node_ranges[inventory_hostname].start }} - {{ node_ranges[inventory_hostname].end }} ({{ users_per_node }} users)
+          IP Range: {{ user_ip_base }}.{{ node_ranges[inventory_hostname].start }} - {{ user_ip_base }}.{{ node_ranges[inventory_hostname].end }}
+
+    - name: Ensure IP forwarding is enabled
+      sysctl:
+        name: net.ipv4.ip_forward
+        value: '1'
+        state: present
+        reload: yes
+
+    - name: Make IP forwarding permanent
+      lineinfile:
+        path: /etc/sysctl.conf
+        regexp: '^#?net.ipv4.ip_forward='
+        line: 'net.ipv4.ip_forward=1'
+        state: present
+
+    - name: Ensure rt_tables file exists
+      file:
+        path: /etc/iproute2/rt_tables
+        state: file
+        owner: root
+        group: root
+        mode: 0644
+
+    - name: Add routing tables for users on this node
+      lineinfile:
+        path: /etc/iproute2/rt_tables
+        line: "{{ item.table_number }} {{ item.table_name }}"
+        state: present
+      loop: "{{ user_eip_mapping }}"
+
+    - name: Create PBR script directory
+      file:
+        path: /usr/local/bin
+        state: directory
+        mode: 0755
+
+    - name: Create PBR management script
+      template:
+        src: wg-pbr.sh.j2
+        dest: /usr/local/bin/wg-pbr.sh
+        mode: 0755
+      vars:
+        user_eip_mapping: "{{ user_eip_mapping }}"
+
+    - name: Update WireGuard configuration with PBR hooks
+      blockinfile:
+        path: /etc/wireguard/wg0.conf
+        block: |
+          PostUp = /usr/local/bin/wg-pbr.sh up
+          PostDown = /usr/local/bin/wg-pbr.sh down
+        marker: "# {mark} ANSIBLE MANAGED PBR HOOKS"
+
+    - name: Add user IP range to WireGuard interface
+      replace:
+        path: /etc/wireguard/wg0.conf
+        regexp: '^Address = .*'
+        replace: 'Address = {{ wireguard_ip }}, {{ user_ip_base }}.0/24'
+
+    - name: Restart WireGuard to apply PBR changes
+      systemd:
+        name: wg-quick@wg0
+        state: restarted

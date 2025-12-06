@@ -1,0 +1,10 @@
+[Interface]
+PrivateKey = {{ lookup('file', 'user_keys/user_' ~ user_number ~ '_private.key') | trim }}
+Address = {{ user_ip }}/32
+DNS = 8.8.8.8, 1.1.1.1
+
+[Peer]
+PublicKey = {{ node_public_key }}
+Endpoint = {{ node_eip }}:51820
+AllowedIPs = 0.0.0.0/0
+PersistentKeepalive = 25

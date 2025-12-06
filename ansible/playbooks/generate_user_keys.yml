@@ -1,0 +1,46 @@
+---
+- name: Generate WireGuard keys for all users
+  hosts: localhost
+  vars:
+    total_users: 105
+    user_ip_base: "10.8.1"
+
+  tasks:
+    - name: Create user keys directory
+      file:
+        path: user_keys
+        state: directory
+
+    - name: Create user configs directory
+      file:
+        path: user_configs
+        state: directory
+
+    - name: Generate keys for all users
+      community.crypto.openssh_keypair:
+        path: "user_keys/user_{{ item }}_private.key"
+        comment: "WireGuard User {{ item }}"
+        type: ed25519
+      loop: "{{ range(1, total_users + 1) | list }}"
+
+    - name: Extract public keys
+      shell: |
+        ssh-keygen -y -f user_keys/user_{{ item }}_private.key | cut -d' ' -f1-2 > user_keys/user_{{ item }}_public.key
+      loop: "{{ range(1, total_users + 1) | list }}"
+
+    - name: Create user configuration files
+      template:
+        src: user_wg_config.j2
+        dest: "user_configs/user_{{ item }}.conf"
+      loop: "{{ range(1, total_users + 1) | list }}"
+      vars:
+        user_number: "{{ item }}"
+        user_ip: "{{ user_ip_base }}.{{ item }}"
+
+    - name: Display generated files
+      debug:
+        msg: |
+          Generated user configurations:
+          - Private keys: user_keys/user_*.private.key
+          - Public keys: user_keys/user_*.public.key
+          - Config files: user_configs/user_*.conf

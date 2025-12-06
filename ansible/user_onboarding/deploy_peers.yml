@@ -1,0 +1,22 @@
+- hosts: vpn_nodes
+  become: true
+  vars:
+    user_conf_dir: "/etc/wireguard/users"
+  tasks:
+    - name: Backup wg0.conf
+      copy:
+        src: /etc/wireguard/wg0.conf
+        dest: /etc/wireguard/wg0.conf.bak
+        remote_src: yes
+
+    - name: Deploy peer blocks for this node
+      blockinfile:
+        path: /etc/wireguard/wg0.conf
+        marker: "# {mark} USERS-PEERS"
+        block: "{{ lookup('file', user_conf_dir + '/' + inventory_hostname + '_peers.txt') }}"
+
+    - name: Restart WireGuard
+      systemd:
+        name: wg-quick@wg0
+        state: restarted
+        enabled: yes

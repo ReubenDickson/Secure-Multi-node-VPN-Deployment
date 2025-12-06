@@ -1,0 +1,60 @@
+#!/bin/bash
+# WireGuard Policy-Based Routing Script
+# Managed by Ansible - DO NOT EDIT MANUALLY
+
+ACTION="$1"
+
+case "$ACTION" in
+    up)
+        echo "Setting up Policy-Based Routing for {{ user_eip_mapping | length }} users..."
+
+        # Flush existing rules for our tables (idempotent)
+        {% for user in user_eip_mapping %}
+        ip rule del from {{ user.user_ip }}/32 table {{ user.table_number }} 2>/dev/null || true
+        ip route flush table {{ user.table_number }} 2>/dev/null || true
+        {% endfor %}
+
+        # Get default gateway
+        DEFAULT_GW=$(ip route show default | awk '{print $3}')
+        INTERFACE={{ user_eip_mapping.0.interface | default('eth0') }}
+
+        # Add routing rules for each user
+        {% for user in user_eip_mapping %}
+        # User: {{ user.user_ip }} -> EIP: {{ user.eip }} (Table: {{ user.table_name }})
+        ip rule add from {{ user.user_ip }}/32 table {{ user.table_number }}
+        ip route add default via $DEFAULT_GW dev $INTERFACE src {{ user.eip }} table {{ user.table_number }}
+
+        # Add NAT rules for each user
+        iptables -t nat -A POSTROUTING -s {{ user.user_ip }}/32 -j SNAT --to-source {{ user.eip }}
+        {% endfor %}
+
+        echo "PBR setup complete for {{ user_eip_mapping | length }} users"
+        ;;
+
+    down)
+        echo "Tearing down Policy-Based Routing..."
+
+        # Remove routing rules and NAT rules
+        {% for user in user_eip_mapping %}
+        ip rule del from {{ user.user_ip }}/32 table {{ user.table_number }} 2>/dev/null || true
+        ip route flush table {{ user.table_number }} 2>/dev/null || true
+        iptables -t nat -D POSTROUTING -s {{ user.user_ip }}/32 -j SNAT --to-source {{ user.eip }} 2>/dev/null || true
+        {% endfor %}
+
+        echo "PBR teardown complete"
+        ;;
+
+    status)
+        echo "=== PBR Status ==="
+        echo "IP Rules:"
+        ip rule show | grep -E "lookup (10[0-9]|11[0-9]|12[0-9])" || echo "No user PBR rules found"
+        echo ""
+        echo "NAT Rules:"
+        iptables -t nat -L POSTROUTING -n | grep SNAT || echo "No user NAT rules found"
+        ;;
+
+    *)
+        echo "Usage: $0 {up|down|status}"
+        exit 1
+        ;;
+esac

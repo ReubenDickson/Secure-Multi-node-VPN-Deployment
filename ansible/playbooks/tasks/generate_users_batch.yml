@@ -1,0 +1,28 @@
+---
+- name: Create temporary directory for batch processing
+  tempfile:
+    state: directory
+    suffix: "_wireguard_users"
+  register: temp_dir
+
+- name: Generate all user keys and configs in batch
+  include_tasks: tasks/generate_single_user_batch.yml
+  loop: "{{ range(user_range_start|int, user_range_end|int + 1) | list }}"
+  loop_control:
+    loop_var: user_number
+  vars:
+    temp_path: "{{ temp_dir.path }}"
+    node_public_key: "{{ node_public_key }}"
+
+- name: Combine all user peers into one block
+  assemble:
+    src: "{{ temp_dir.path }}/peers/"
+    dest: "/etc/wireguard/wg0.conf"
+    backup: yes
+    delimiter: "\n"
+  notify: reload wireguard
+
+- name: Clean up temporary directory
+  file:
+    path: "{{ temp_dir.path }}"
+    state: absent

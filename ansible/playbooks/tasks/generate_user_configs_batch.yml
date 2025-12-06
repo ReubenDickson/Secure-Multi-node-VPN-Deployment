@@ -1,0 +1,26 @@
+---
+- name: Generate User WireGuard Configurations (Batch Approach)
+  hosts: vpn_nodes
+  vars:
+    user_ip_network: "10.8.1.0/24"
+    wireguard_port: 51820
+  tasks:
+    - name: Create users directory
+      file:
+        path: "/etc/wireguard/users"
+        state: directory
+        mode: 0700
+
+    - name: Get server public key
+      shell: cat /etc/wireguard/publickey
+      register: server_public_key
+      changed_when: false
+
+    - name: Display user range for this node
+      debug:
+        msg: "Generating users {{ user_range_start }} to {{ user_range_end }} for node {{ inventory_hostname }}"
+
+    - name: Generate all user configurations for this node
+      include_tasks: tasks/generate_users_batch.yml
+      vars:
+        node_public_key: "{{ server_public_key.stdout }}"

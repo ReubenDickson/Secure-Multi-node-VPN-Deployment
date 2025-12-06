@@ -1,0 +1,37 @@
+#!/bin/bash
+
+# Non-disruptive policy routing setup for WireGuard
+# This script adds policy routing without affecting existing WireGuard setup
+
+USER_NETWORK="10.8.1.0/24"
+MAIN_INTERFACE="{{ interface }}"
+
+echo "Setting up policy routing for $USER_NETWORK..."
+
+# Clean up any existing rules (idempotent)
+ip rule del from $USER_NETWORK lookup 100 2>/dev/null || true
+ip route flush table 100 2>/dev/null || true
+
+# Create custom routing table
+echo "100 custom100" >> /etc/iproute2/rt_tables
+
+# Add policy rule - route traffic from user network through table 100
+ip rule add from $USER_NETWORK lookup 100
+
+# Get the default gateway
+DEFAULT_GW=$(ip route show default | awk '{print $3}')
+
+# Add routes to the custom table
+ip route add default via $DEFAULT_GW dev $MAIN_INTERFACE table 100
+ip route add 10.8.0.0/16 dev wg0 table 100
+ip route add 10.8.1.0/24 dev wg0 table 100
+
+# Enable IP forwarding if not already enabled
+echo '1' > /proc/sys/net/ipv4/ip_forward
+
+echo "Policy routing setup complete:"
+echo "Rules:"
+ip rule show | grep lookup
+echo ""
+echo "Table 100 routes:"
+ip route show table 100
